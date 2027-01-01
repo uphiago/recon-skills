@@ -30,7 +30,7 @@ Map an organization's entire IP infrastructure by pivoting from domain to ASN (A
 
 ## Prerequisites
 
-- `terminal` whois, dnsx, mapcidr, httpx, and asnmap.
+- `terminal` whois, dnsx, mapcidr, httpx, asnmap, dig, curl, and python3.
 - The target domain and/or a known IP belonging to the organization.
 - Shodan API key (optional, for deeper OSINT).
 
@@ -125,6 +125,19 @@ resolveDomains -d all_subs.txt > resolved.txt
 awk '{print $3}' resolved.txt | sort -u > unique_ips.txt
 ```
 
+### Phase 4b — Reverse NS (domains on the same nameserver)
+
+```bash
+# 1. The target's nameservers
+dig +short NS target.com
+
+# 2. Other domains on one of them (DomainKits, no key: first 10 plus the total)
+curl -s --max-time 30 https://api.domainkits.com/v1/mcp \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ns_reverse","arguments":{"ns":"ns1.target.com"}}}' \
+  | python3 -c 'import sys,json; r=json.load(sys.stdin); d=json.loads(r["result"]["content"][0]["text"]); print("total:", d.get("total_found")); print(*(x["domain"] for x in d.get("data", [])), sep="\n")'
+```
+
 ### Phase 5 — TLD Expansion
 
 ```bash
@@ -183,6 +196,7 @@ done
 - **TLD expansion is noisy.** Only .com/.org/.net/.io/.dev usually produce useful results.
 - **Reverse DNS may reveal internal hostnames.** Handle with care in external recon — these leaks are findings themselves.
 - **Sub-organization discovery can lead to out-of-scope targets.** Always verify the relationship before scanning.
+- **Shared nameservers are noise.** A nameserver run by a CDN or registrar hosts millions of unrelated domains; only pivot on nameservers the target operates.
 
 ## Verification
 
